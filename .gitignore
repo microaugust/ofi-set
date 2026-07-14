@@ -1,0 +1,18 @@
+# Exchange market data collected via the Settrade Open API — not redistributable.
+# See README "Data" section for the schema and how to collect it yourself.
+data/raw/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Editor / backup litter
+*.bak
+*~
+
+# LaTeX build intermediates (tectonic normally cleans these up)
+*.aux
+*.log
+*.out
+*.toc

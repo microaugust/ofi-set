@@ -1,0 +1,861 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+
+% Disable automatic line break hyphenation so no dash characters appear anywhere.
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\tolerance=2000
+\emergencystretch=3em
+\sloppy
+
+\title{\textbf{Order Flow Imbalance and Price Impact on the Stock Exchange of Thailand}\\[0.4em]
+\large A Reproduction and Extension of Cont, Kukanov, and Stoikov (2014)}
+\author{Supanutt Maleemongkol}
+\date{14 June 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Abstract}
+
+Order flow imbalance (OFI) measures the net pressure of buy activity against sell activity
+in a limit order book. Cont, Kukanov, and Stoikov (2014) showed that OFI explains
+contemporaneous price changes on United States equities. We reproduce that result on the
+Stock Exchange of Thailand (SET), an emerging market with discrete ticks and high trading
+costs, using ten level order book snapshots for ten large and mid cap stocks collected over
+roughly eight weeks in 2026. We then extend the work in three directions. First, we build a
+multilevel OFI that uses all ten visible depths. It roughly doubles the explanatory power of
+the top of book measure, and an integrated regression over all ten levels explains about
+ninety percent of contemporaneous mid price variance. Second, we model the impact coefficient
+as a latent state that drifts over time with a Kalman filter. A likelihood ratio test rejects
+the hypothesis that the coefficient is constant, yet allowing it to drift does not improve one
+step prediction, which tells us the drift is mostly estimation noise at this frequency. A two
+state hidden Markov model tells the same story from the discrete side. It finds persistent calm
+and turbulent regimes and the impact slope differs across them on nine of ten stocks, but the
+direction of that difference is not consistent, so there is no exploitable rule. Third,
+we test whether OFI forecasts the direction of the next short horizon move. It does not in any
+tradable sense. About ninety eight percent of short windows show no price change at all, and
+even conditional on a move the best directional accuracy stays far below the breakeven hit rate
+implied by SET transaction costs. The clean message is a separation between price formation,
+which OFI explains well, and price prediction, which the order book does not deliver on this
+market.
+
+\section{Introduction}
+
+A limit order book records every resting buy and sell order at each price. When aggressive
+orders arrive, cancel, or get filled, the book changes, and those changes move the price. Cont,
+Kukanov, and Stoikov (2014) summarized the relevant change with a single number, the order flow
+imbalance, and found that it explains contemporaneous mid price moves with a stable linear
+coefficient. Their result is one of the cleaner empirical regularities in market microstructure.
+
+Almost all of that evidence comes from deep, continuous, low cost venues such as United States
+equities. SET is different in ways that matter. Tick sizes are wide and discrete, ranging from
+0.01 baht in the cheapest band up to 2.00 baht above 400 baht. Round trip transaction costs for
+a retail account run near 0.40 percent. The market opens and closes each session with a call
+auction, and liquidity outside the largest names is thin. These features change the economics
+of any short horizon strategy and raise a basic question. Does the OFI price impact relationship
+even hold here, and if it does, can you use it.
+
+We answer four research questions.
+
+\begin{enumerate}
+\item Does OFI linearly explain contemporaneous mid price changes on SET, reproducing the
+core result of Cont, Kukanov, and Stoikov.
+\item Does a multilevel OFI that reads all ten visible book levels improve explanatory
+power over a top of book measure.
+\item Is the impact coefficient stable over time and across stocks, or does it drift in a
+way a time varying model captures.
+\item Does OFI predict the direction of the next short horizon move, that is, is there a
+tradable signal rather than only a contemporaneous relationship.
+\end{enumerate}
+
+The headline answers are yes, yes, partly, and no. OFI explains price moves strongly. Depth
+adds large explanatory power. The coefficient is statistically not constant but its variation
+is not exploitable. And short horizon directional prediction fails once you account for the tick
+structure and costs. We read the last result as informative rather than disappointing. It marks
+SET as a different microstructure regime from the markets where OFI strategies are usually
+studied.
+
+\section{Related Work}
+
+Cont, Kukanov, and Stoikov (2014) define OFI on the best bid and ask and regress mid price
+changes on it over short windows. They report a high $R^2$ and an impact coefficient that is inversely
+proportional to market depth. We follow their estimation design closely, including the choice to study the
+distribution of estimates across many short panels rather than one pooled regression.
+
+The state space treatment of a drifting regression coefficient goes back to Kalman (1960) and is
+developed for time series in Durbin and Koopman (2012). We use the standard local level model on
+the regression coefficient. Hamilton (1989) introduced the regime switching framework behind our hidden
+Markov extension, which asks whether the impact coefficient moves between discrete market
+states rather than drifting continuously.
+
+More recent microstructure research studies OFI across multiple book levels and across assets.
+Our multilevel construction is a simple version of that idea, where each level contributes its
+own flow and a weighted sum forms a composite. Work on emerging market liquidity, for example
+Lesmond (2005), documents the wide spreads and high costs that make short horizon trading hard
+on markets like SET, which frames our cost analysis in Section~\ref{sec:costs}.
+
+\section{Data}
+
+\subsection{Source and Coverage}
+
+We collected ten level order book snapshots through the Settrade Open API, the official feed of
+the SET broker network, subscribing to the bid and offer depth stream. Each snapshot holds the
+symbol, two auction state flags, ten bid prices, ten bid volumes, ten ask prices, ten ask
+volumes, and a timestamp. A logging process ran during SET continuous trading hours, the morning
+session from 10:00 to 12:30 and the afternoon session from 14:30 to 16:30 Bangkok time, and wrote
+one Parquet file per symbol per day.
+
+The universe is ten stocks chosen as five large cap names and five mid cap names so that we can
+compare across size. Table~\ref{tab:universe} lists them. The sample runs from 18 March 2026 to 12 May 2026. After
+filtering to real trading days, each stock contributes 25 days, which gives 250 stock days at the
+day level. Some days are dropped from the higher frequency panels when a session holds too few
+clean windows to estimate a regression, which leaves 238 stock days in the multilevel and Kalman
+panels.
+
+\begin{table}[h]
+\centering
+\caption{The ten stock universe.}
+\label{tab:universe}
+\begin{tabular}{lll}
+\toprule
+Symbol & Size group & Sector \\
+\midrule
+AOT    & Large cap & Airports \\
+PTT    & Large cap & Energy \\
+KBANK  & Large cap & Banking \\
+ADVANC & Large cap & Telecom \\
+CPALL  & Large cap & Retail \\
+GULF   & Mid cap   & Power \\
+BH     & Mid cap   & Healthcare \\
+MINT   & Mid cap   & Hospitality \\
+HMPRO  & Mid cap   & Retail \\
+AP     & Mid cap   & Property \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cleaning and Session Handling}
+
+Raw files contain auction snapshots flagged ATO and ATC, where the best bid price is recorded as
+zero. We keep only rows flagged NORMAL, which are the continuous session. We parse the timestamp
+to a time zone aware value, sort, and restrict to the two continuous windows. In practice the
+morning open is a call auction that matches at a random time between 09:55 and 10:00, after which
+snapshots switch to the NORMAL flag and continuous trading begins, so the kept ranges run from
+09:55 to 12:31 and from 14:30 to 16:31, including the boundary minute at each session end. A full
+day can therefore hold up to 277 one minute windows rather than the 270 the nominal session hours
+suggest, which is why the window counts in Table~\ref{tab:a1} sit slightly above the nominal
+maximum. We then add a mid
+price, the SET tiered tick size for the price band, and the spread measured in ticks. We tag each
+row as morning or afternoon, because every later calculation that differences consecutive
+snapshots must never cross the lunch break or a day boundary.
+
+The cleaned book is well formed. On a representative full day for KBANK, the raw file held 12{,}900
+snapshots, dropping to 12{,}386 after removing auction rows and 11{,}137 after restricting to
+trading hours. Across that day there were zero missing values in the forty price and volume
+columns, zero crossed or locked books where the best bid meets or exceeds the best ask, and only
+about 0.2 percent of snapshots repeated the previous book byte for byte. The best spread sat at
+exactly one tick on 98.8 percent of snapshots. Some calendar files hold only a handful of rows,
+which happens on Thai public holidays when the feed returns near empty data, so we drop any day
+with fewer than 100 clean rows. For KBANK this kept 25 of 39 raw files.
+
+\subsection{The Target Variable}
+
+The quantity OFI is meant to explain is the change in the mid price. At the raw snapshot level
+almost nothing happens. On the same KBANK day, 98.6 percent of tick to tick mid changes were
+exactly zero, with small half tick and one tick moves making up the rest. This zero inflation is
+the central fact of the data. It is why the impact regression runs on aggregated windows rather
+than raw ticks, and it is why directional prediction is so hard, a point we return to in Section~\ref{sec:rq4}.
+
+\section{Methodology}
+
+\subsection{Order Flow Imbalance}
+
+For two consecutive snapshots we compute the best level bid contribution and ask contribution
+following Cont, Kukanov, and Stoikov. Write $P^b, q^b$ for the best bid price and size and
+$P^a, q^a$ for the best ask, with a prime for the previous snapshot.
+
+\begin{equation}
+\Delta^b =
+\begin{cases}
+q^b & \text{if } P^b > P^{b\prime}\\
+q^b - q^{b\prime} & \text{if } P^b = P^{b\prime}\\
+-q^{b\prime} & \text{if } P^b < P^{b\prime}
+\end{cases}
+\qquad
+\Delta^a =
+\begin{cases}
+-q^a & \text{if } P^a < P^{a\prime}\\
+q^a - q^{a\prime} & \text{if } P^a = P^{a\prime}\\
+q^{a\prime} & \text{if } P^a > P^{a\prime}
+\end{cases}
+\end{equation}
+
+\begin{equation}
+\text{OFI} = \Delta^b - \Delta^a
+\end{equation}
+
+The first tick of every session and day is undefined because there is no previous book, so we
+set it to missing. We then sum the tick level OFI into fixed clock windows within each session
+and day, and pair each window with its mid price change $\Delta\text{Mid}$. The window length is
+a bias and variance tradeoff. Longer windows let the mid move more, which raises $R^2$, but leave
+fewer windows per day, which weakens significance. We use one minute windows for the impact
+regressions, which balances the two, and 30 second windows for the prediction study where we want
+more observations.
+
+\subsection{Multilevel OFI}
+
+We extend the same flow definition to each of the ten visible levels. For level $i$ we apply the
+rules above to that level price and volume, which gives $\text{OFI}_i$. We then form a weighted
+composite with exponentially decaying depth weights,
+
+\begin{equation}
+\text{OFI}_{\text{multi}} = \sum_{i=1}^{10} w_i\, \text{OFI}_i,
+\qquad
+w_i = \frac{d^{\,i-1}}{\sum_{j=1}^{10} d^{\,j-1}},
+\end{equation}
+
+with decay $d = 0.5$ as the default, which places about half the weight on the top of book. We
+also run an integrated regression that enters all ten level flows as separate regressors and lets
+the fit choose each coefficient. The composite is one scalar comparable to the top of book
+measure. The integrated form is the richest version and shows how much total information depth
+carries.
+
+\subsection{Baseline Contemporaneous Regression}
+
+The unit of analysis is the stock day. For each stock and date we fit
+
+\begin{equation}
+\Delta\text{Mid}_t = \alpha + \beta\, \text{OFI}_t + \varepsilon_t
+\end{equation}
+
+over that day windows, and we study the distribution of $\beta$, its $t$ statistic, and $R^2$
+across the panel. This mirrors Cont, Kukanov, and Stoikov and avoids the inflated significance a
+single pooled regression would produce from intraday autocorrelation. Coefficients are tiny in
+raw units because OFI is measured in shares. To keep the tables readable we report
+$\tilde\beta = \beta \times 10^{7}$, the mid price change in baht per ten million shares of
+imbalance.
+
+\subsection{Time Varying Beta with a Kalman Filter}
+
+To test stability we let the coefficient drift. We use the local level state space model on the
+regression coefficient from Durbin and Koopman (2012),
+
+\begin{equation}
+\beta_t = \beta_{t-1} + \eta_t, \quad \eta_t \sim N(0, Q),
+\qquad
+\Delta\text{Mid}_t = \beta_t\, \text{OFI}_t + \varepsilon_t, \quad \varepsilon_t \sim N(0, R).
+\end{equation}
+
+The scalar Kalman recursions predict then update,
+
+\begin{equation}
+\beta^- = \beta, \quad P^- = P + Q, \qquad
+e = \Delta\text{Mid}_t - \text{OFI}_t\, \beta^-, \quad S = \text{OFI}_t^2\, P^- + R,
+\end{equation}
+\begin{equation}
+K = \frac{P^-\, \text{OFI}_t}{S}, \qquad
+\beta = \beta^- + K e, \qquad
+P = (1 - K\, \text{OFI}_t)\, P^-.
+\end{equation}
+
+We use the proper observation equation form above. A tempting shortcut updates a so called
+implied beta equal to $\Delta\text{Mid}/\text{OFI}$, but OFI sits near zero almost always on SET,
+so that ratio is unstable and we avoid it. We set $R$ from the static regression residual variance
+and choose $Q$ by maximizing the one step prediction likelihood of the innovations. The case
+$Q = 0$ freezes the coefficient and reduces the filter to recursive least squares, which gives us
+a clean correctness check and a fair nested benchmark for testing whether drift helps.
+
+\subsection{Regime Detection with a Hidden Markov Model}
+
+The Kalman filter lets the coefficient drift continuously. A second view asks whether it
+instead switches between a few persistent market states. We fit a two state Gaussian hidden
+Markov model, in the spirit of Hamilton (1989), on three smoothed activity features computed
+within each session, namely the realized volatility of mid changes, the average absolute OFI,
+and the average tick count per window. We smooth each feature over a thirty window horizon so
+the model captures sustained states rather than the instantaneous quiet against active flicker,
+which would only restate the zero inflation of short windows. We label the higher volatility
+state turbulent and the other calm, then test whether the impact slope differs across regimes
+with an interaction regression,
+
+\begin{equation}
+\Delta\text{Mid} = \alpha + \beta\, \text{OFI} + \gamma\, (\text{OFI} \times \text{turbulent}) + \varepsilon,
+\end{equation}
+
+where $\gamma$ is the difference in slope between the turbulent and calm regimes. This form
+handles the calm regime gracefully. Calm windows that do not move inform the baseline, and
+$\gamma$ is identified from the contrast between states.
+
+\subsection{Predictive Test}
+
+The impact regression is contemporaneous. It asks how far price moved in the same window as the
+flow. Prediction is a different and harder question. We aggregate to 30 second windows and build
+features available at the close of window $t$, namely OFI and ten lags of it, five lags of past
+mid changes, rolling OFI and return volatility, and the window update count. The target is the
+sign of the next window mid change, a three class label of down, flat, or up. We never use the
+contemporaneous mid change as a feature, since that would only restate question 1. We split the calendar
+into the first seventy percent for training and the last thirty percent for testing, fit the
+scaler on training only, and score with metrics that survive heavy class imbalance, mainly
+balanced accuracy against a one over number of classes baseline.
+
+\section{Results}
+
+\subsection{Question 1: Contemporaneous Price Impact}
+
+OFI explains contemporaneous mid moves clearly. Across 250 stock days at one minute windows the
+daily $\beta$ is positive on 87 percent of days and significant at the two sigma level on 82
+percent. The mean daily $R^2$ is 0.126. A sign test gives 217 of 250 days positive, a $z$ value of
+11.6. The mean daily $t$ statistic is 5.0, which is far from the value of zero you would expect
+under no relationship. The result holds stock by stock, with every name positive on a clear
+majority of days. Figure~\ref{fig:scatter} shows the relationship on a representative
+stock day, and Figure~\ref{fig:betadist} shows the panel wide distributions of the daily
+coefficient and its $t$ statistic against the null. Table~\ref{tab:a2} in the appendix
+gives the per stock breakdown.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig1_impact_scatter.pdf}
+\caption{Contemporaneous relationship between window OFI and the mid price change for one
+representative stock day, KBANK on 24 April 2026 at one minute windows. Each point is one
+window and the solid line is the OLS fit.}
+\label{fig:scatter}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig3_beta_tstat.pdf}
+\caption{Distribution of the stock day estimates at one minute windows, across the 248
+stock days with a defined daily regression. Left panel, the daily impact coefficient
+$\tilde\beta$, which sits to the right of zero. Right panel, the daily $t$ statistic
+against the standard normal that would obtain if OFI carried no information. The dotted
+line marks 1.96.}
+\label{fig:betadist}
+\end{figure}
+
+The window length behaves as theory predicts. Table~\ref{tab:a1} in the appendix shows $R^2$ rising from
+0.048 at ten seconds to 0.226 at five minutes, while the share of significant days peaks in the
+middle near 30 seconds to one minute, which Figure~\ref{fig:sweep} plots. We adopt one
+minute as the working window. This reproduces the core Cont, Kukanov, and Stoikov result on SET.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig2_interval_sweep.pdf}
+\caption{The window length tradeoff, pooled across the ten stocks. The upper panel shows the
+mean stock day $R^2$, which rises with the window because the mid has more room to move. The
+lower panel shows the share of stock days with a significant coefficient, which peaks near
+30 seconds to one minute because longer windows leave too few observations per day.}
+\label{fig:sweep}
+\end{figure}
+
+\subsection{Question 2: Multilevel OFI}
+
+Depth carries large contemporaneous information. Table~\ref{tab:specfit} summarizes the three specifications. The
+top of book measure gives a mean stock day $R^2$ of 0.122. The weighted composite roughly doubles
+that to 0.249. The integrated regression over all ten levels reaches 0.914, with an adjusted
+$R^2$ of 0.911, so the gain is not an artifact of adding regressors.
+
+\begin{table}[h]
+\centering
+\caption{Contemporaneous fit by OFI specification, one minute windows, 238 stock days.}
+\label{tab:specfit}
+\begin{tabular}{lcc}
+\toprule
+Specification & Mean $R^2$ & Beats top of book on \\
+\midrule
+Top of book (level one) & 0.122 & reference \\
+Weighted composite (decay 0.5) & 0.249 & 73 percent of stock days \\
+Integrated, all ten levels & 0.914 & 100 percent of stock days \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The improvement is systematic, not a few lucky days. The composite beats the top of book measure
+on 73 percent of stock days and the integrated form beats it on every stock day. A paired
+Wilcoxon test on the composite minus top of book difference gives a mean gain of 0.127 and a $p$
+value below 0.001. The gain rises smoothly as you add levels, from 0.122 with one level to 0.914
+with ten, which Figure~\ref{fig:depth} plots and Appendix Table~\ref{tab:a4} lists in full.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig4_depth.pdf}
+\caption{Mean stock day $R^2$ of an integrated regression that includes the first $k$ book
+levels, for $k$ from one to ten. The dashed and dotted reference lines mark the top of book
+baseline and the weighted composite.}
+\label{fig:depth}
+\end{figure} It is also robust to the decay weight. Appendix
+Table~\ref{tab:a5} shows that every decay from 0.3 to 1.0 beats the top of book measure, and flatter weights
+that load more on deep levels help more, which is consistent with the integrated result.
+
+One caveat matters for interpretation. The deeper level flows are partly determined jointly with
+the mid move. When the mid shifts by a tick, levels are consumed or revealed and their per level
+OFI registers large values inside the same window. So the integrated $R^2$ near 0.9 measures how
+completely order book events account for the move, not how well earlier flow forecasts it. This
+is a statement about price formation, not prediction, and it sets up question 4.
+
+\subsection{Question 3: Stability of Beta}
+
+The filter is correct. With $Q = 0$ the recursive estimate converges to the static daily OLS
+coefficient to six significant figures, $\tilde\beta = 3.123653$ against the OLS value 3.123652 on
+the KBANK test day. That validates the implementation before we read anything into the time
+varying output.
+
+The coefficient is statistically not constant. We compare the likelihood at the maximizing $Q$
+against the constrained $Q = 0$ fit with the statistic $\text{LR} = 2(\ell_{Q^*} - \ell_0)$. Since
+$Q = 0$ sits on the boundary, the reference distribution is a half and half mixture of a point
+mass at zero and a chi squared with one degree of freedom, with a five percent critical value near
+2.71. The test rejects constancy on 99 percent of stock days, and the median statistic is 60.1.
+So a single fixed daily $\beta$ is misspecified in a strict statistical sense.
+
+The drift does not help prediction, though. We compare one step ahead $\Delta\text{Mid}$ forecast
+error three ways, all sharing the same causal start. The likelihood selected $Q$ raises the one
+step mean squared error above the static benchmark on 79 percent of stock days, by about 27
+percent at the median. The mean squared error optimal $Q$, chosen with hindsight as an upper
+bound on what drift could buy, equals exactly zero on 38 percent of days, and even at its best it
+lowers error by only about one percent at the median. The likelihood optimal coefficient path is
+also more variable than the 30 minute rolling OLS estimates, with a scaled standard deviation of
+4.89 against 2.80 on the KBANK day. That is the opposite of smoothing. It happens because the
+likelihood rewards a coefficient that chases recent noise and inflates its predictive variance.
+The honest reading is that intraday variation in $\beta$ at the one minute scale is mostly
+estimation noise. The smooth, well behaved estimate is the recursive least squares path at or near
+$Q = 0$, which is just the static coefficient learned online. Figure~\ref{fig:kalman} shows all
+of this on one stock day.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig5_kalman.pdf}
+\caption{Four estimates of the impact coefficient through one stock day, KBANK on 24 April
+2026. The recursive least squares path with $Q = 0$ converges smoothly to the static daily
+OLS value. The likelihood optimal path swings more than the 30 minute rolling OLS estimates
+it was meant to stabilise, which is the visual form of the noise chasing result. The time axis
+is rendered in UTC by the plotting library; the Bangkok trading day from 10:00 to 16:30
+corresponds to 03:00 to 09:30.}
+\label{fig:kalman}
+\end{figure}
+
+The descriptive structure is still real and economically sensible. Impact is higher in the
+morning than the afternoon. The mean scaled coefficient is 3.975 in the morning against 3.039 in
+the afternoon, a within stock paired test with a $p$ value of 0.071, where the volume units cancel
+because we compare the same stock against itself. Large cap names show higher explanatory power
+than mid cap names, with a mean session $R^2$ of 0.185 against 0.138. Cross stock comparisons of
+the coefficient level are confounded by differing volume scale, so we read $R^2$ for the size
+contrast rather than the raw coefficient.
+
+We then test the discrete alternative with the hidden Markov model. The model finds real and
+persistent regimes. Self transition probabilities sit near 0.98 to 0.99, so a calm or turbulent
+state lasts about an hour or more rather than a few windows, and the turbulent state covers
+about 37 percent of the time. The turbulent state carries clearly higher realized volatility,
+higher order flow magnitude, and more book activity, and on the tape the turbulent stretches
+line up with the bursts of price movement, as Figure~\ref{fig:regimes} shows. So the
+regimes are not an artifact. Table~\ref{tab:regime} in the appendix lists the persistence
+statistics by stock.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig6_regimes.pdf}
+\caption{Detected regimes on one stock day, KBANK on 24 April 2026. The shaded spans are the
+windows the hidden Markov model assigns to the turbulent state. They coincide with the stretches
+where the mid price actually moves and the rolling volatility of mid changes is elevated. The
+time axis is rendered in UTC by the plotting library; the Bangkok trading day from 10:00 to
+16:30 corresponds to 03:00 to 09:30.}
+\label{fig:regimes}
+\end{figure}
+
+The impact coefficient does differ across these regimes in a statistical sense. The interaction
+slope $\gamma$ is significant at the two sigma level on 9 of the 10 stocks, with a mean absolute
+$t$ value near 8. This is a second and independent rejection of a constant coefficient, now from
+discrete states rather than continuous drift. The direction, though, is not universal. Impact is
+higher in the turbulent regime for 6 stocks and higher in the calm regime for 4, and a separate
+per regime fit at two minute windows ranks $R^2$ higher in the turbulent regime on 6 of 10
+stocks. Table~\ref{tab:interaction} in the appendix lists the interaction slopes. There is no clean law that impact
+is always stronger when the market is volatile.
+
+Reading question 3 as a whole, the coefficient is genuinely not constant, whether you model the
+variation as continuous drift or as discrete regimes, since both reject constancy strongly. Yet
+neither view delivers a stable, universal, and exploitable structure. The continuous drift is
+noise, and the discrete regime effect is significant but mixed in sign. The honest working
+description is a robust and roughly stable contemporaneous impact whose apparent time variation
+does not become predictability, which is consistent with the null in question 4.
+
+\subsection{Question 4: Predictability}
+\label{sec:rq4}
+
+The zero inflation dominates everything. Across 122{,}697 thirty second windows over the ten
+stocks, the next window mid change is exactly zero 97.7 percent of the time, with down moves at
+1.16 percent and up moves at 1.12 percent. A three class classifier therefore faces a 98 percent
+majority flat class. Figure~\ref{fig:zero} shows the shape of the problem, a spike at
+exactly zero that dwarfs everything else even on a log scale.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig7_zero_inflation.pdf}
+\caption{Distribution of the prediction target, the next window mid change at 30 second
+windows, pooled across all stocks and days with a defined next window. The count axis is
+logarithmic. The share at exactly zero is 97.4 percent over this full set and 97.7 percent
+over the feature complete sample used in the models, the small difference coming from rows
+dropped in the feature warm up.}
+\label{fig:zero}
+\end{figure}
+
+No model finds a usable three class signal. A balanced logistic regression reaches a balanced
+accuracy of 0.454 against a chance level of 0.333, but its precision on up and down stays at the
+roughly one percent base rate, which means it has no real directional skill. A multilayer
+perceptron without class weighting simply predicts flat for everything, scoring 98 percent raw
+accuracy and a balanced accuracy of 0.333, which is exactly chance. The problem is the signal, not
+model capacity.
+
+Even the most generous framing gives only a weak edge. We restrict to the windows that do move,
+which is about two percent of all windows, and ask whether we can call the direction. This looks
+like a balanced binary problem, but the honest null is not a coin flip. The test set moves up
+51.6 percent of the time, so a model that always predicts up already scores 0.516, and any
+claimed skill must clear that majority baseline. The logistic model reaches 0.543 accuracy on
+707 test moves, only 1.4 standard errors above the majority baseline with a one sided binomial
+$p$ value of 0.08, so it is statistically indistinguishable from a model with no directional
+information. A multilayer perceptron reaches 0.613 on average across seven seeds, with a standard
+deviation of 0.028, about five standard errors above the majority baseline, so it does carry some
+signal, but the edge is small and seed sensitive. An ablation shows the edge is part flow
+and part mechanics. OFI lags alone give 0.562 and past return lags alone give 0.552, while the
+full nineteen feature set gives 0.543 for the same linear model. That the full set does slightly
+worse than its best subset is itself informative. With only about two thousand training moves,
+extra weak features add estimation noise faster than signal. When the previous window moved, the
+next move reverses it 66 percent of the time on the 65 such test windows, which is bid ask
+bounce, a real microstructure effect but not an OFI forecast.
+
+Table~\ref{tab:predict} collects these numbers. Weak is not the same as tradable, and Section~\ref{sec:costs}
+shows this edge falls well short of the cost barrier.
+
+\begin{table}[h]
+\centering
+\caption{Directional prediction performance, 30 second windows, last 30 percent of the calendar
+held out for test. The three class task labels the next window down, flat, or up. The conditional
+task restricts to windows that actually move and calls the direction. The baseline is chance
+balanced accuracy for the three class task and the majority class rate of the test moves for the
+conditional task.}
+\label{tab:predict}
+\begin{tabular}{lccc}
+\toprule
+Setting & Metric & Score & Baseline \\
+\midrule
+Three class, logistic (balanced) & balanced accuracy & 0.454 & 0.333 \\
+Three class, MLP                  & balanced accuracy & 0.333 & 0.333 \\
+Conditional on a move, logistic   & accuracy & 0.543 & 0.516 \\
+Conditional on a move, MLP (7 seeds) & accuracy & 0.613 & 0.516 \\
+Conditional, OFI lags only        & accuracy & 0.562 & 0.516 \\
+Conditional, return lags only     & accuracy & 0.552 & 0.516 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Transaction Costs and Tradability}
+\label{sec:costs}
+
+Consider a symmetric bet that wins one tick when right and loses one tick when wrong, paying a
+round trip cost $c$ as a fraction of notional. Expected profit is zero when the hit rate reaches
+
+\begin{equation}
+p^{\star} = \tfrac{1}{2} + \frac{c}{2\,(\tau / P)},
+\end{equation}
+
+where $\tau$ is the tick size and $P$ the price, so $\tau / P$ is the fractional capture of a one
+tick move. The edge you need over a coin flip equals half the ratio of cost to capture. Table~\ref{tab:breakeven} evaluates this at a representative large cap price of 190 baht with a 0.50 baht tick.
+
+\begin{table}[h]
+\centering
+\caption{Breakeven directional hit rate for a one tick capture at price 190, tick 0.50.}
+\label{tab:breakeven}
+\begin{tabular}{lcc}
+\toprule
+Cost scenario & Round trip cost & Breakeven hit rate \\
+\midrule
+Retail & 0.40 percent & 1.26, not achievable \\
+Negotiated all in & 0.14 percent & 76.6 percent \\
+Frictionless & 0.00 percent & 50.0 percent \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At retail costs the required hit rate exceeds one, so a one tick capture can never pay. Even at a
+negotiated all in cost near 0.14 percent round trip, you would need to be right 76.6 percent of
+the time. The best conditional accuracy we measured, around 0.54 for a linear model and around
+0.61 for a tuned network on a small move only subsample, sits far below that bar. The directional
+relationship that exists is not exploitable on SET.
+
+This also explains why we frame the project as short horizon microstructure research rather than
+high frequency trading. SET offers no maker rebates, no colocation, wide discrete ticks, a
+securities transfer tax on sales, and thin liquidity outside the large caps. The structural
+barriers are as decisive as the statistical ones.
+
+\section{Discussion}
+
+Read together, the four results draw a sharp line between two questions that are easy to confuse.
+
+Price formation is well explained. OFI accounts for contemporaneous mid moves on SET with a
+positive and significant coefficient on the large majority of stock days, question 1, and reading deeper
+into the book raises explanatory power toward 0.9, question 2. If you want to understand how order book
+events translate into price changes within a window, OFI and its multilevel form do a strong job.
+
+Price prediction does not follow. The impact coefficient is statistically time varying but its
+drift is noise that does not improve forecasts, question 3, and direct directional prediction at ten to
+sixty seconds is weak and untradable after costs, question 4. The single large order case makes the
+intuition concrete. A big market order moves price and OFI at the same instant, so by the time you
+observe the imbalance the move has already happened. Sustained smaller pressure could in principle
+lead a tick transition, but on this data and at this frequency it does not show up as a learnable
+signal.
+
+The contrast with United States equity results is the contribution. OFI strategies are usually
+studied on continuous, deep, low cost venues. SET is discrete, shallow outside the top names, and
+expensive. The same contemporaneous relationship survives, which is reassuring about the
+universality of the mechanism, but the predictive and economic conclusions reverse. That is a
+statement about market structure and efficiency on an understudied emerging market, not a failed
+model.
+
+\section{Limitations}
+
+The sample spans about eight weeks in 2026. A longer panel would let us study how the coefficient
+moves across genuinely different volatility regimes, and would give the move only prediction tests
+more power. The data are ten level snapshots rather than a full message feed, so we infer flow
+from consecutive book states rather than from individual order messages, which can miss events
+that occur and reverse between snapshots. The breakeven analysis assumes a one tick capture and a
+representative price, and the exact bar shifts with the capture assumption, although the qualitative
+conclusion is robust. Finally we study ten liquid names. The relationship may differ for the long
+tail of thin SET stocks, where snapshots are sparse and spreads are wider.
+
+\section{Conclusion}
+
+We reproduced the Cont, Kukanov, and Stoikov order flow imbalance result on the Stock Exchange of
+Thailand and extended it three ways. Multilevel OFI roughly doubles the contemporaneous
+explanatory power of the top of book measure and an integrated ten level fit reaches about 0.9.
+A Kalman filter shows the impact coefficient is statistically not constant, yet its drift does not
+improve prediction, so a static coefficient is the right working description. A two state hidden
+Markov model adds the discrete view. It finds persistent calm and turbulent regimes and the
+impact slope differs across them on nine of ten stocks, but the sign of that difference is mixed,
+so the regime structure is not exploitable either. Directional prediction at short horizons fails
+once you face the 98 percent flat windows and the SET cost structure. The project lands on a clean
+separation between price formation, which the order book explains, and price prediction, which it
+does not deliver on this market. A natural next step is to study a longer panel that spans several
+volatility regimes, which would give the regime and prediction tests more power.
+
+\begin{thebibliography}{9}
+
+\bibitem{cks2014} Cont, R., Kukanov, A., and Stoikov, S. (2014). The Price Impact of Order Book
+Events. Journal of Financial Econometrics, 12(1), pp. 47 to 88.
+
+\bibitem{kalman1960} Kalman, R. E. (1960). A New Approach to Linear Filtering and Prediction
+Problems. Journal of Basic Engineering, 82(1), pp. 35 to 45.
+
+\bibitem{dk2012} Durbin, J. and Koopman, S. J. (2012). Time Series Analysis by State Space
+Methods, second edition. Oxford University Press.
+
+\bibitem{hamilton1989} Hamilton, J. D. (1989). A New Approach to the Economic Analysis of
+Nonstationary Time Series and the Business Cycle. Econometrica, 57(2), pp. 357 to 384.
+
+\bibitem{lesmond2005} Lesmond, D. A. (2005). Liquidity of Emerging Markets. Journal of Financial
+Economics, 77(2), pp. 411 to 452.
+
+\end{thebibliography}
+
+\appendix
+\renewcommand{\thesection}{Appendix \Alph{section}}
+
+\section{Data Summary and Interval Choice}
+
+Table~\ref{tab:a1} reports the window length sweep that fixed the one minute choice for
+the impact regressions. As the window grows, the mid has more room to move and $R^2$ rises, but the number of
+windows per day falls and significance peaks in the middle.
+
+\begin{table}[h]
+\centering
+\caption{Window length sweep, pooled across the ten stocks. Here median $n$ is windows per stock
+day, share significant uses a two sigma threshold, and share positive is the fraction of stock
+days with a positive coefficient.}
+\label{tab:a1}
+\begin{tabular}{lcccc}
+\toprule
+Window & Median $n$ & Mean $R^2$ & Share significant & Share positive \\
+\midrule
+10 seconds & 1580 & 0.048 & 0.772 & 0.696 \\
+30 seconds & 546  & 0.088 & 0.832 & 0.844 \\
+1 minute   & 274  & 0.126 & 0.820 & 0.868 \\
+2 minutes  & 138  & 0.175 & 0.792 & 0.896 \\
+5 minutes  & 56   & 0.226 & 0.736 & 0.892 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Per Stock Results}
+
+Table~\ref{tab:a2} gives the question 1 baseline by stock at one minute windows.
+Table~\ref{tab:a3} gives the question 2 fit by stock for the three specifications.
+Tables~\ref{tab:a4} and~\ref{tab:a5} give the cumulative depth curve and the decay
+robustness check.
+
+\begin{table}[h]
+\centering
+\caption{Question 1 baseline by stock, one minute windows, 25 days each. Share positive and mean $t$
+describe the daily coefficient.}
+\label{tab:a2}
+\begin{tabular}{lcccc}
+\toprule
+Stock & Days & Share positive & Mean $t$ & Mean $R^2$ \\
+\midrule
+ADVANC & 25 & 1.00 & 6.12 & 0.141 \\
+AOT    & 25 & 0.92 & 5.95 & 0.140 \\
+AP     & 25 & 0.84 & 3.29 & 0.076 \\
+BH     & 25 & 0.88 & 3.99 & 0.100 \\
+CPALL  & 25 & 1.00 & 5.11 & 0.108 \\
+GULF   & 25 & 0.80 & 4.79 & 0.126 \\
+HMPRO  & 25 & 0.64 & 2.72 & 0.081 \\
+KBANK  & 25 & 0.92 & 6.01 & 0.167 \\
+MINT   & 25 & 0.88 & 4.58 & 0.105 \\
+PTT    & 25 & 0.80 & 7.19 & 0.218 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Question 2 mean stock day $R^2$ by stock for the three specifications.}
+\label{tab:a3}
+\begin{tabular}{lccc}
+\toprule
+Stock & Top of book & Weighted composite & Integrated ten level \\
+\midrule
+ADVANC & 0.145 & 0.221 & 0.868 \\
+AOT    & 0.145 & 0.284 & 0.957 \\
+AP     & 0.073 & 0.203 & 0.862 \\
+BH     & 0.091 & 0.175 & 0.788 \\
+CPALL  & 0.107 & 0.298 & 0.973 \\
+GULF   & 0.127 & 0.204 & 0.948 \\
+HMPRO  & 0.084 & 0.384 & 0.945 \\
+KBANK  & 0.146 & 0.246 & 0.920 \\
+MINT   & 0.104 & 0.202 & 0.919 \\
+PTT    & 0.201 & 0.282 & 0.966 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Question 2 cumulative depth. Mean stock day $R^2$ from an integrated regression that includes
+the first $k$ levels.}
+\label{tab:a4}
+\begin{tabular}{lc}
+\toprule
+Levels included & Mean $R^2$ \\
+\midrule
+1  & 0.122 \\
+2  & 0.316 \\
+3  & 0.541 \\
+4  & 0.651 \\
+5  & 0.731 \\
+6  & 0.808 \\
+7  & 0.846 \\
+8  & 0.870 \\
+9  & 0.895 \\
+10 & 0.914 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Question 2 decay robustness. Mean stock day $R^2$ of the weighted composite for several decay
+values. Every value beats the top of book mean of 0.122.}
+\label{tab:a5}
+\begin{tabular}{lc}
+\toprule
+Decay $d$ & Mean composite $R^2$ \\
+\midrule
+0.3 & 0.172 \\
+0.5 & 0.249 \\
+0.7 & 0.372 \\
+0.9 & 0.486 \\
+1.0 & 0.526 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Regime Detection Details}
+
+Table~\ref{tab:regime} reports how persistent the detected regimes are. The self transition
+probabilities are the diagonal of the fitted transition matrix, and the average run length is the
+mean number of consecutive windows the chain stays in one state. Both confirm the regimes are
+sustained market states, not noise flipping back and forth.
+
+\begin{table}[h]
+\centering
+\caption{Question 3 regime persistence by stock, one minute windows. Self transition probabilities are
+the diagonal of the HMM transition matrix; the run length is the average number of consecutive
+windows in one state.}
+\label{tab:regime}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Stock & Turbulent share & Self transition calm & Self transition turbulent & Avg run (windows) \\
+\midrule
+ADVANC & 0.278 & 0.996 & 0.977 & 79 \\
+AOT    & 0.328 & 0.995 & 0.979 & 75 \\
+AP     & 0.461 & 0.989 & 0.987 & 73 \\
+BH     & 0.354 & 0.995 & 0.983 & 87 \\
+CPALL  & 0.458 & 0.987 & 0.979 & 48 \\
+GULF   & 0.484 & 0.993 & 0.986 & 67 \\
+HMPRO  & 0.419 & 0.989 & 0.982 & 60 \\
+KBANK  & 0.326 & 0.996 & 0.981 & 71 \\
+MINT   & 0.307 & 0.994 & 0.975 & 68 \\
+PTT    & 0.285 & 0.993 & 0.974 & 64 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:interaction} reports the question 3 interaction model by stock. The slope $\gamma$ is the
+difference in the OFI impact coefficient between the turbulent and calm regimes, scaled by
+$10^{7}$, with its $t$ statistic. The slope is significant on nine of ten stocks, but positive on
+six and negative on four, so the regime effect is strong yet not consistent in direction.
+
+\begin{table}[h]
+\centering
+\caption{Question 3 regime interaction by stock, one minute windows. Here $\gamma$ is the turbulent
+minus calm difference in the OFI slope, scaled by $10^{7}$.}
+\label{tab:interaction}
+\begin{tabular}{lccc}
+\toprule
+Stock & $\gamma$ (scaled) & $t$ of $\gamma$ & Higher impact in \\
+\midrule
+ADVANC & $-2.047$ & $-1.75$ & calm \\
+AOT    & $0.170$ & $3.55$ & turbulent \\
+AP     & $0.143$ & $6.00$ & turbulent \\
+BH     & $-2.983$ & $-3.29$ & calm \\
+CPALL  & $0.540$ & $16.99$ & turbulent \\
+GULF   & $0.349$ & $7.18$ & turbulent \\
+HMPRO  & $0.027$ & $4.37$ & turbulent \\
+KBANK  & $-1.413$ & $-5.37$ & calm \\
+MINT   & $-0.157$ & $-6.89$ & calm \\
+PTT    & $0.161$ & $24.86$ & turbulent \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Implementation}
+
+The pipeline is organized as a small Python package. Cleaning and session handling live in a
+preprocessor module. The OFI computation, the multilevel extension, and the window aggregation
+live in a features module. The baseline regression, the Kalman filter, the hidden Markov regime
+model, and the evaluation metrics live in model and utility modules. Six executed notebooks
+reproduce every number in the tables and text of this paper in order, covering exploratory checks, the baseline
+regression, the multilevel extension, the Kalman filter, the hidden Markov regime model, and the
+prediction study. Each notebook runs end to end with no errors. The Kalman filter uses the
+observation equation recursions of the methodology with $R$ set from the static residual variance
+and $Q$ chosen by maximizing the innovation likelihood over a grid. The hidden Markov model is a
+two state diagonal Gaussian fit on standardized activity features, with session boundaries passed
+as sequence lengths so the chain never transitions across a break.
+
+\end{document}
