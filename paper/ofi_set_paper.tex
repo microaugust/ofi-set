@@ -11,6 +11,11 @@
 \setlength{\parskip}{0.4em}
 \setlength{\parindent}{0pt}
 
+% Top-align (rather than vertically center) any float that lands alone on its own page.
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
+
 % Disable automatic line break hyphenation so no dash characters appear anywhere.
 \hyphenpenalty=10000
 \exhyphenpenalty=10000
@@ -821,7 +826,7 @@ difference in the OFI impact coefficient between the turbulent and calm regimes,
 $10^{7}$, with its $t$ statistic. The slope is significant on nine of ten stocks, but positive on
 six and negative on four, so the regime effect is strong yet not consistent in direction.
 
-\begin{table}[h]
+\begin{table}[t]
 \centering
 \caption{Question 3 regime interaction by stock, one minute windows. Here $\gamma$ is the turbulent
 minus calm difference in the OFI slope, scaled by $10^{7}$.}
