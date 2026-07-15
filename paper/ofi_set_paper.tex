@@ -442,8 +442,8 @@ of this on one stock day.
 2026. The recursive least squares path with $Q = 0$ converges smoothly to the static daily
 OLS value. The likelihood optimal path swings more than the 30 minute rolling OLS estimates
 it was meant to stabilise, which is the visual form of the noise chasing result. The time axis
-is rendered in UTC by the plotting library; the Bangkok trading day from 10:00 to 16:30
-corresponds to 03:00 to 09:30.}
+is Bangkok time; the midday break is removed and the dashed line marks the boundary between the
+morning and afternoon sessions.}
 \label{fig:kalman}
 \end{figure}
 
@@ -470,8 +470,8 @@ statistics by stock.
 \caption{Detected regimes on one stock day, KBANK on 24 April 2026. The shaded spans are the
 windows the hidden Markov model assigns to the turbulent state. They coincide with the stretches
 where the mid price actually moves and the rolling volatility of mid changes is elevated. The
-time axis is rendered in UTC by the plotting library; the Bangkok trading day from 10:00 to
-16:30 corresponds to 03:00 to 09:30.}
+time axis is Bangkok time; the midday break is removed and the dashed line marks the boundary
+between the morning and afternoon sessions.}
 \label{fig:regimes}
 \end{figure}
 
